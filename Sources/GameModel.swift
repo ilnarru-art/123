@@ -125,7 +125,12 @@ final class GameModel: NSObject, ObservableObject, CLLocationManagerDelegate {
                     self.chestStatus = "Найдено мест: \(chests.count)"
                     if let l = self.location { self.collectAndRefresh(l) }
                 } else {
-                    self.chestStatus = "Нет связи с OpenStreetMap, повторю позже"
+                    self.chestStatus = "Не удалось загрузить сундуки (\(OSMChests.lastError)). Повторю через 30 с"
+                    // повторяем, даже если игрок стоит на месте
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 31) { [weak self] in
+                        guard let self, let l = self.location else { return }
+                        self.requestChestsIfNeeded(l)
+                    }
                 }
             }
         }
