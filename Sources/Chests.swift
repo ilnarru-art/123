@@ -20,8 +20,15 @@ struct Chest: Identifiable, Hashable, Codable {
 ///   леса, заповедники, родники, смотровые — редкие,
 ///   парки, площадки, жилые дворы — обычные.
 enum OSMChests {
-    static let endpoint = URL(string: "https://overpass-api.de/api/interpreter")!
-        static let userAgent = "CoinWalk/1.0 (+https://github.com/ilnarru-art/123)"
+    // Несколько зеркал Overpass: если одно не отвечает, пробуем следующее
+    static let endpoints: [URL] = [
+        "https://overpass-api.de/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter"
+    ].compactMap { URL(string: $0) }
+    /// Последняя ошибка загрузки (показывается в карточке сверху)
+    static var lastError = ""
+    static let userAgent = "CoinWalk/1.0 (+https://github.com/ilnarru-art/123)"
 
     // MARK: Загрузка
 
@@ -79,21 +86,36 @@ enum OSMChests {
     }
 
     private static func run(_ query: String) async -> [Chest]? {
-        var req = URLRequest(url: endpoint)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 40
-        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let enc = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        req.httpBody = "data=\(enc)".data(using: .utf8)
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-            let decoded = try JSONDecoder().decode(Response.self, from: data)
-            return decoded.elements.compactMap(makeChest)
-        } catch {
-            return nil
+        for url in endpoints {
+            let host = url.host ?? "overpass"
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 40
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            req.setValue("*/*", forHTTPHeaderField: "Accept")
+            req.httpBody = "data=\(enc)".data(using: .utf8)
+            do {
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard code == 200 else {
+                    lastError = "\(host): HTTP \(code)"
+                    continue
+                }
+                do {
+                    let decoded = try JSONDecoder().decode(Response.self, from: data)
+                    return decoded.elements.compactMap(makeChest)
+                } catch {
+                    lastError = "\(host): ошибка разбора данных"
+                    continue
+                }
+            } catch {
+                lastError = "\(host): \(error.localizedDescription)"
+                continue
+            }
         }
+        return nil
     }
 
     // MARK: Превращаем объект OSM в сундук
