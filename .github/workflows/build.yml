@@ -11,6 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Add app icon
+        run: |
+          D=Sources/Assets.xcassets/AppIcon.appiconset
+          mkdir -p "$D"
+          cp AppIcon.png "$D/icon.png"
+          echo '{"info":{"author":"xcode","version":1}}' > Sources/Assets.xcassets/Contents.json
+          echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > "$D/Contents.json"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 
@@ -25,6 +33,7 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -archivePath build/CoinWalk.xcarchive \
+            ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 
       - name: Package IPA
