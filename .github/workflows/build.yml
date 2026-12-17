@@ -1,0 +1,39 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild archive \
+            -project CoinWalk.xcodeproj \
+            -scheme CoinWalk \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/CoinWalk.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/CoinWalk.xcarchive/Products/Applications/CoinWalk.app Payload/
+          zip -qr CoinWalk.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoinWalk-ipa
+          path: CoinWalk.ipa
