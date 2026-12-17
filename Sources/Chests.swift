@@ -21,7 +21,7 @@ struct Chest: Identifiable, Hashable, Codable {
 ///   парки, площадки, жилые дворы — обычные.
 enum OSMChests {
     static let endpoint = URL(string: "https://overpass-api.de/api/interpreter")!
-    static let userAgent = "CoinWalk/1.0 (iOS game; contact: you@example.com)"
+        static let userAgent = "CoinWalk/1.0 (+https://github.com/ilnarru-art/123)"
 
     // MARK: Загрузка
 
