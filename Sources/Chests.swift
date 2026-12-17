@@ -32,11 +32,10 @@ enum OSMChests {
 
     // MARK: Загрузка
 
-    /// nil — если сеть недоступна для обоих запросов.
+    /// nil — если не удалось загрузить ни один из двух запросов.
     static func fetch(around c: CLLocationCoordinate2D) async -> [Chest]? {
-        async let near = run(areaQuery(c, d: 0.03))
-        async let far = run(rareQuery(c, d: 0.15))
-        let (a, b) = await (near, far)
+        let a = await run(areaQuery(c, d: 0.03))
+        let b = await run(rareQuery(c, d: 0.15))
         if a == nil && b == nil { return nil }
         var seen = Set<String>()
         return ((a ?? []) + (b ?? [])).filter { seen.insert($0.id).inserted }
@@ -70,11 +69,11 @@ enum OSMChests {
           node["tourism"="viewpoint"]\(b);
           node["historic"~"^(ruins|castle)$"]\(b);
         );
-        out tags 300;
+        out body 300;
         """
     }
 
-    private struct Response: Decodable { let elements: [Element] }
+    private struct Response: Decodable { let elements: [Element]? }
     private struct Element: Decodable {
         struct Center: Decodable { let lat: Double; let lon: Double }
         let type: String
@@ -87,6 +86,7 @@ enum OSMChests {
 
     private static func run(_ query: String) async -> [Chest]? {
         let enc = query.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        var errs: [String] = []
         for url in endpoints {
             let host = url.host ?? "overpass"
             var req = URLRequest(url: url)
@@ -100,21 +100,22 @@ enum OSMChests {
                 let (data, resp) = try await URLSession.shared.data(for: req)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
                 guard code == 200 else {
-                    lastError = "\(host): HTTP \(code)"
+                    errs.append("\(host) HTTP \(code)")
                     continue
                 }
-                do {
-                    let decoded = try JSONDecoder().decode(Response.self, from: data)
-                    return decoded.elements.compactMap(makeChest)
-                } catch {
-                    lastError = "\(host): ошибка разбора данных"
-                    continue
+                if let decoded = try? JSONDecoder().decode(Response.self, from: data),
+                   let elements = decoded.elements {
+                    lastError = ""
+                    return elements.compactMap(makeChest)
                 }
+                let head = String(decoding: data.prefix(50), as: UTF8.self)
+                    .replacingOccurrences(of: "\n", with: " ")
+                errs.append("\(host) ответ: \(head)")
             } catch {
-                lastError = "\(host): \(error.localizedDescription)"
-                continue
+                errs.append("\(host) \(error.localizedDescription)")
             }
         }
+        lastError = errs.joined(separator: "; ")
         return nil
     }
 
